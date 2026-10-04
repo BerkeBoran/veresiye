@@ -12,3 +12,14 @@ def calculate_daily_sale(kg: Decimal, unit_price: Decimal, vat_exempt: bool, vat
         "vat_amount": line["line_vat"],
         "total": line["line_total"],
     }
+
+
+def daily_sale_totals(payload) -> dict:
+    if payload.is_invoiced:
+        return {"subtotal": None, "vat_amount": None, "total": payload.total}
+    return calculate_daily_sale(
+        kg=payload.kg,
+        unit_price=payload.unit_price,
+        vat_exempt=payload.vat_exempt,
+        vat_rate=payload.vat_rate
+    )

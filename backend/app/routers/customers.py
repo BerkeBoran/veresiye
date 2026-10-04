@@ -9,11 +9,13 @@ from app.database import get_db
 from app.models.customer import Customer
 from app.models.payment import Payment
 from app.models.sale import Sale
+from app.models.daily_sale import DailySale
 from app.models.shipment import Shipment
 from app.schemas.customer import CustomerCreate, CustomerRead, CustomerUpdate, CustomerWithBalance
 from app.schemas.statement import CustomerStatement
 from app.services.customer_service import calculate_balance
 from app.services.export_service import build_statement_excel
+
 
 router = APIRouter(prefix="/customers", tags=["customers"])
 
@@ -53,18 +55,27 @@ def customer_with_balances(db: Session = Depends(get_db)):
         .all()
     )
 
+    daily_sales_by_customer = dict(
+        db.query(DailySale.customer_id, func.sum(DailySale.total))
+        .filter(DailySale.customer_id.isnot(None))
+        .group_by(DailySale.customer_id)
+        .all()
+    )
+
     result = []
     for customer in db.query(Customer).all():
         total_sales = sales_by_customer.get(customer.id, Decimal(0))
         total_payments = payments_by_customer.get(customer.id, Decimal(0))
         total_shipments = shipments_by_customer.get(customer.id, Decimal(0))
+        total_daily_sales = daily_sales_by_customer.get(customer.id, Decimal(0))
         result.append(
             CustomerWithBalance(
                 **CustomerRead.model_validate(customer).model_dump(),
                 total_sales=total_sales,
                 total_payments=total_payments,
                 total_shipments=total_shipments,
-                balance=total_sales + total_shipments - total_payments,
+                total_daily_sales=total_daily_sales,
+                balance=total_sales + total_shipments + total_daily_sales - total_payments,
             )
         )
     return result
@@ -130,6 +141,8 @@ def get_customer_statement(customer_id: int, db: Session = Depends(get_db)):
         "balance": totals["balance"],
         "sales": customer.sales,
         "shipments": customer.shipments,
+        "total_daily_sales": totals["total_daily_sales"],
+        "daily_sales": customer.daily_sales,
         "payments": [payments for payments in customer.payments if payments.direction == "in" ]
     }
 

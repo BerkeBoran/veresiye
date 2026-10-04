@@ -40,4 +40,5 @@ class CustomerWithBalance(CustomerRead):
     total_sales: Decimal
     total_payments: Decimal
     total_shipments: Decimal
+    total_daily_sales: Decimal
     balance: Decimal
