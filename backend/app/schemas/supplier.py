@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -31,6 +32,8 @@ class SupplierUpdate(BaseModel):
 
 class SupplierRead(SupplierBase):
     id: int
+    opening_balance: Decimal = Decimal(0)
+    opening_balance_date: date | None = None
 
     class Config:
         from_attributes = True

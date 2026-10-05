@@ -7,12 +7,14 @@ from fastapi.responses import Response
 
 from app.database import get_db
 from app.models.customer import Customer
+from app.models.legacy_movement import LegacyMovement
 from app.models.payment import Payment
 from app.models.sale import Sale
 from app.models.daily_sale import DailySale
 from app.models.shipment import Shipment
 from app.schemas.customer import CustomerCreate, CustomerRead, CustomerUpdate, CustomerWithBalance
 from app.schemas.statement import CustomerStatement
+from app.schemas.legacy_movement import LegacyMovementRead
 from app.services.customer_service import calculate_balance
 from app.services.export_service import build_statement_excel
 
@@ -75,7 +77,7 @@ def customer_with_balances(db: Session = Depends(get_db)):
                 total_payments=total_payments,
                 total_shipments=total_shipments,
                 total_daily_sales=total_daily_sales,
-                balance=total_sales + total_shipments + total_daily_sales - total_payments,
+                balance=(customer.opening_balance or Decimal(0)) + total_sales + total_shipments + total_daily_sales - total_payments,
             )
         )
     return result
@@ -162,5 +164,16 @@ def statement_excel(customer_id: int, db: Session = Depends(get_db)):
         headers={"Content-Disposition": f'attachment; filename="ekstre_{customer_id}.xlsx"'},
     )
 
+
+@router.get("/{customer_id}/legacy", response_model=list[LegacyMovementRead])
+def get_customer_legacy(customer_id: int, db: Session = Depends(get_db)):
+    if db.get(Customer, customer_id) is None:
+        raise HTTPException(status_code=404, detail="Müşteri bulunamadı")
+    return (
+        db.query(LegacyMovement)
+        .filter(LegacyMovement.customer_id == customer_id)
+        .order_by(LegacyMovement.movement_date, LegacyMovement.id)
+        .all()
+    )
 
 

@@ -6,8 +6,8 @@ from starlette.responses import FileResponse
 from app.core.config import FRONTEND_DIR
 from app.core.migrations import upgrade_database
 from app.core.scheduler import start_backup_scheduler, stop_backup_scheduler
-from app.models import customer, sale, payment, shipment, daily_sale, vehicle, trip, vehicle_expense, partner_payment, purchase, supplier
-from app.routers import customers, sales, payments, shipments, daily_sales, vehicles, trips, vehicle_expenses, partner_payments, suppliers, purchases, backups
+from app.models import customer, sale, payment, shipment, daily_sale, vehicle, trip, vehicle_expense, partner_payment, purchase, supplier, legacy_movement
+from app.routers import customers, sales, payments, shipments, daily_sales, vehicles, trips, vehicle_expenses, partner_payments, suppliers, purchases, backups, imports
 from app.core.middleware import register_middleware
 
 @asynccontextmanager
@@ -33,6 +33,7 @@ API_ROUTERS = [
     suppliers.router,
     purchases.router,
     backups.router,
+    imports.router,
 ]
 for router in API_ROUTERS:
     app.include_router(router, prefix="/api")

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer
+from sqlalchemy import Column, String, Integer, Numeric, Date
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -16,6 +16,9 @@ class Supplier(Base):
     tax_number = Column(String, nullable=True)
     notes = Column(String, nullable=True)
     address = Column(String, nullable=True)
+    opening_balance = Column(Numeric(12,2), nullable=False, server_default="0")
+    opening_balance_date = Column(Date, nullable=True)
 
     purchases = relationship("Purchase", back_populates="supplier")
     payments = relationship("Payment", back_populates="supplier")
+    legacy_movements = relationship("LegacyMovement", back_populates="supplier")

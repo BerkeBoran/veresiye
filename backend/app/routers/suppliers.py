@@ -5,9 +5,11 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.legacy_movement import LegacyMovement
 from app.models.payment import Payment
 from app.models.purchase import Purchase
 from app.models.supplier import Supplier
+from app.schemas.legacy_movement import LegacyMovementRead
 from app.schemas.statement import SupplierStatement
 from app.schemas.supplier import SupplierRead, SupplierCreate, SupplierWithBalance, SupplierUpdate
 from app.services.supplier_service import calculate_supplier_balance
@@ -51,7 +53,7 @@ def supplier_with_balance(db: Session = Depends(get_db)):
                 **SupplierRead.model_validate(supplier).model_dump(),
                 total_purchases=total_purchases,
                 total_payments=total_payments,
-                balance=total_purchases - total_payments
+                balance= (supplier.opening_balance or Decimal(0)) + total_purchases - total_payments
             )
         )
     return result
@@ -117,3 +119,15 @@ def get_supplier_statement(supplier_id: int, db: Session = Depends(get_db)):
         "purchases": supplier.purchases,
         "payments": [payment for payment in supplier.payments if payment.direction == "out"]
     }
+
+
+@router.get("/{supplier_id}/legacy", response_model=list[LegacyMovementRead])
+def get_supplier_legacy(supplier_id: int, db: Session = Depends(get_db)):
+    if db.get(Supplier, supplier_id) is None:
+        raise HTTPException(status_code=404, detail="Tedarikçi bulunamadı")
+    return (
+        db.query(LegacyMovement)
+        .filter(LegacyMovement.supplier_id == supplier_id)
+        .order_by(LegacyMovement.movement_date, LegacyMovement.id)
+        .all()
+    )
