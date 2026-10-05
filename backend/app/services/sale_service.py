@@ -69,3 +69,23 @@ def calculate_transport(price, apply_vat: bool, vat_rate) -> dict:
         "tevkifat": tevkifat.quantize(TWO_PLACES),
         "vat": vat.quantize(TWO_PLACES),
     }
+
+
+def sale_totals(payload) -> dict:
+    if payload.is_invoiced:
+        return {
+            "items": [],
+            "subtotal": None,
+            "vat_amount": None,
+            "total": payload.total,
+            "transport_tevkifat": Decimal(0),
+            "transport_total": Decimal(0),
+            "transport_vat_amount": Decimal(0),
+        }
+    return calculate_sale(
+        payload.items,
+        vat_exempt=payload.vat_exempt,
+        transport=payload.transport,
+        transport_price=payload.transport_price,
+        transport_vat_rate=payload.transport_vat_rate,
+    )

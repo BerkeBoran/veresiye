@@ -34,8 +34,6 @@ class DailySaleCreate(DailySaleBase):
         else:
             if self.kg is None or self.unit_price is None:
                 raise ValueError("Faturasız satışta kg ve birim fiyatı girmelisiniz.")
-            if self.customer_id is not None:
-                raise ValueError("Faturasız satışta müşteri seçemezsiniz")
         return self
 
 

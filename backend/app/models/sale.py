@@ -13,9 +13,10 @@ class Sale(Base):
     note = Column(String, nullable=True)
     document_no = Column(String, nullable=True)
     vat_exempt = Column(Boolean, nullable=False, default=False, server_default="0")
+    is_invoiced = Column(Boolean, nullable=False, server_default="0")
 
-    subtotal = Column(Numeric(12,2), nullable=False)
-    vat_amount = Column(Numeric(12,2), nullable=False)
+    subtotal = Column(Numeric(12,2), nullable=True)
+    vat_amount = Column(Numeric(12,2), nullable=True)
     total = Column(Numeric(12,2), nullable=False)
     created_at = Column(DateTime, server_default=func.now())
     due_date = Column(Date, nullable=True)
