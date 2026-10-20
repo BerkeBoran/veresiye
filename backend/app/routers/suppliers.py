@@ -34,12 +34,16 @@ def list_suppliers(db: Session = Depends(get_db)):
 def supplier_with_balance(db: Session = Depends(get_db)):
     purchases_by_supplier = dict(
         db.query(Purchase.supplier_id, func.sum(Purchase.total))
+        .join(Supplier, Supplier.id == Purchase.supplier_id)
+        .filter((Supplier.opening_balance_date.is_(None)) | (Purchase.purchase_date >= Supplier.opening_balance_date))
         .group_by(Purchase.supplier_id)
         .all()
     )
     payments_by_supplier = dict(
         db.query(Payment.supplier_id, func.sum(Payment.amount))
+        .join(Supplier, Supplier.id == Payment.supplier_id)
         .filter(Payment.direction == "out")
+        .filter((Supplier.opening_balance_date.is_(None)) | (Payment.payment_date >= Supplier.opening_balance_date))
         .group_by(Payment.supplier_id)
         .all()
     )

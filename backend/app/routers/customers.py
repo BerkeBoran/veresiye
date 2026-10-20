@@ -40,26 +40,34 @@ def list_customers(db: Session = Depends(get_db)):
 def customer_with_balances(db: Session = Depends(get_db)):
     sales_by_customer = dict(
         db.query(Sale.customer_id, func.sum(Sale.total))
+        .join(Customer, Customer.id == Sale.customer_id)
+        .filter((Customer.opening_balance_date.is_(None)) | (Sale.sale_date >= Customer.opening_balance_date))
         .group_by(Sale.customer_id)
         .all()
     )
 
     payments_by_customer = dict(
         db.query(Payment.customer_id, func.sum(Payment.amount))
+        .join(Customer, Customer.id == Payment.customer_id)
         .filter(Payment.direction == "in")
+        .filter((Customer.opening_balance_date.is_(None)) | (Payment.payment_date >= Customer.opening_balance_date))
         .group_by(Payment.customer_id)
         .all()
     )
 
     shipments_by_customer = dict(
         db.query(Shipment.customer_id, func.sum(Shipment.total))
+        .join(Customer, Customer.id == Shipment.customer_id)
+        .filter((Customer.opening_balance_date.is_(None)) | (Shipment.shipment_date >= Customer.opening_balance_date))
         .group_by(Shipment.customer_id)
         .all()
     )
 
     daily_sales_by_customer = dict(
         db.query(DailySale.customer_id, func.sum(DailySale.total))
+        .join(Customer, Customer.id == DailySale.customer_id)
         .filter(DailySale.customer_id.isnot(None))
+        .filter((Customer.opening_balance_date.is_(None)) | (DailySale.sale_date >= Customer.opening_balance_date))
         .group_by(DailySale.customer_id)
         .all()
     )

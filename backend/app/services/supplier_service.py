@@ -1,9 +1,12 @@
 from decimal import Decimal
 
+from app.services.customer_service import in_period
+
 
 def calculate_supplier_balance(supplier) -> dict:
-    total_purchases = sum((purchase.total for purchase in supplier.purchases), Decimal(0))
-    total_payments = sum((payment.amount for payment in supplier.payments if payment.direction == "out"), Decimal(0))
+    bas = supplier.opening_balance_date
+    total_purchases = sum((purchase.total for purchase in supplier.purchases if in_period(purchase.purchase_date, bas)), Decimal(0))
+    total_payments = sum((payment.amount for payment in supplier.payments if payment.direction == "out" and in_period(payment.payment_date, bas)), Decimal(0))
     opening_balance = supplier.opening_balance or Decimal(0)
     balance = opening_balance + total_purchases - total_payments
 
