@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "VeresiyeTakip"
@@ -34,18 +34,25 @@ FRONTEND_DIR = BUNDLE_DIR / "frontend" if IS_FROZEN else BACKEND_DIR.parent / "f
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=DATA_DIR / ".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=DATA_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
 
-    supabase_url: str | None = None
-    supabase_service_key: SecretStr | None = None
-    backup_bucket: str = "backups"
-    backup_keep_days: int = 30
+    backup_host: str | None = None
+    backup_port: int = 22
+    backup_user: str | None = None
+    backup_host_key: str | None = None
+    backup_key_file: str = "backup_key"
+    backup_remote_dir: str = "yedekler"
+    backup_keep_count: int = Field(default=7, ge=1)
     backup_hour: int = 18
     database_path: Path = DATA_DIR / "veresiye.db"
 
     @property
     def backup_enabled(self) -> bool:
-        return bool(self.supabase_url and self.supabase_service_key)
+        return bool(self.backup_host and self.backup_user and self.backup_host_key)
+
+    @property
+    def backup_key_path(self) -> Path:
+        return DATA_DIR / self.backup_key_file
 
 
 settings = Settings()

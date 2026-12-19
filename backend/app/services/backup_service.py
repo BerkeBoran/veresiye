@@ -1,34 +1,72 @@
+import base64
 import gzip
+import io
 import logging
 import sqlite3
 import tempfile
-from datetime import date, timedelta, datetime, time
+from contextlib import contextmanager
+from datetime import datetime, timedelta, time, timezone
 from pathlib import Path
+from typing import Iterator
 
-from supabase import create_client, Client
+import paramiko
 
 from app.core.config import settings
 
-BACKUP_FOLDER = "daily"
 NAME_FORMAT = "%Y-%m-%d_%H%M"
+SUFFIX = ".db.gz"
+CONNECT_TIMEOUT = 15
 
 logger = logging.getLogger(__name__)
 last_status = {"time": None, "ok": None, "message": None}
 
 
-def get_supabase() -> Client:
+def load_host_key() -> paramiko.PKey:
+    key_type, key_data = settings.backup_host_key.split()[:2]
+    return paramiko.PKey.from_type_string(key_type, base64.b64decode(key_data))
+
+
+@contextmanager
+def open_sftp() -> Iterator[paramiko.SFTPClient]:
     if not settings.backup_enabled:
-        raise RuntimeError("Yedekleme ayarlanmamış: .env dosyasında SUPABASE bilgileri yok")
-    return create_client(settings.supabase_url, settings.supabase_service_key.get_secret_value())
+        raise RuntimeError("Yedekleme ayarlanmamış: .env dosyasında BACKUP_HOST / BACKUP_USER / BACKUP_HOST_KEY yok")
+    if not settings.backup_key_path.exists():
+        raise RuntimeError(f"Yedek anahtar dosyası bulunamadı: {settings.backup_key_path}")
+
+    host_key = load_host_key()
+    host_name = settings.backup_host if settings.backup_port == 22 else f"[{settings.backup_host}]:{settings.backup_port}"
+
+    client = paramiko.SSHClient()
+    client.get_host_keys().add(host_name, host_key.get_name(), host_key)
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    try:
+        client.connect(
+            settings.backup_host,
+            port=settings.backup_port,
+            username=settings.backup_user,
+            key_filename=str(settings.backup_key_path),
+            look_for_keys=False,
+            allow_agent=False,
+            timeout=CONNECT_TIMEOUT,
+            banner_timeout=CONNECT_TIMEOUT,
+            auth_timeout=CONNECT_TIMEOUT,
+        )
+        sftp = client.open_sftp()
+        sftp.chdir(settings.backup_remote_dir)
+        yield sftp
+    finally:
+        client.close()
 
 
 def backup_file_name(taken_at: datetime) -> str:
-    return f"{BACKUP_FOLDER}/{taken_at.strftime(NAME_FORMAT)}.db.gz"
+    return f"{taken_at.strftime(NAME_FORMAT)}{SUFFIX}"
 
 
 def parse_backup_time(file_name: str) -> datetime | None:
+    if not file_name.endswith(SUFFIX):
+        return None
     try:
-        return datetime.strptime(file_name.removesuffix(".db.gz"), NAME_FORMAT)
+        return datetime.strptime(file_name.removesuffix(SUFFIX), NAME_FORMAT)
     except ValueError:
         return None
 
@@ -43,36 +81,49 @@ def make_snapshot() -> bytes:
         finally:
             target.close()
             source.close()
-        return  snapshot_path.read_bytes()
+        return snapshot_path.read_bytes()
 
 
-def list_backups() -> list[dict]:
-    bucket = get_supabase().storage.from_(settings.backup_bucket)
-    files = bucket.list(BACKUP_FOLDER, {"sortBy": {"column": "name", "order": "desc"}})
-    return  [file for file in files if parse_backup_time(file["name"]) is not None]
+def list_backups(sftp: paramiko.SFTPClient) -> list[dict]:
+    files = [
+        {
+            "name": attr.filename,
+            "size_bytes": attr.st_size,
+            "updated_at": datetime.fromtimestamp(attr.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+        }
+        for attr in sftp.listdir_attr(".")
+        if parse_backup_time(attr.filename) is not None
+    ]
+    return sorted(files, key=lambda file: file["name"], reverse=True)
 
 
-def delete_old_backups(today: date) -> list[str]:
-    cutoff = today - timedelta(days=settings.backup_keep_days)
-    old = []
-    for file in list_backups():
-        if parse_backup_time(file["name"]).date() < cutoff:
-            old.append(f"{BACKUP_FOLDER}/{file['name']}")
-    if old:
-        get_supabase().storage.from_(settings.backup_bucket).remove(old)
+def list_remote_backups() -> list[dict]:
+    with open_sftp() as sftp:
+        return list_backups(sftp)
+
+
+def upload_backup(sftp: paramiko.SFTPClient, name: str, data: bytes) -> None:
+    temp_name = f"{name}.part"
+    sftp.putfo(io.BytesIO(data), temp_name, file_size=len(data), confirm=True)
+    sftp.posix_rename(temp_name, name)
+
+
+def delete_old_backups(sftp: paramiko.SFTPClient) -> list[str]:
+    old = [file["name"] for file in list_backups(sftp)[settings.backup_keep_count:]]
+    for name in old:
+        sftp.remove(name)
     return old
 
 
 def run_backup() -> dict:
     now = datetime.now()
     data = gzip.compress(make_snapshot())
-    path = backup_file_name(now)
+    name = backup_file_name(now)
 
-    bucket = get_supabase().storage.from_(settings.backup_bucket)
-    bucket.upload(path, data, {"content-type": "application/gzip", "upsert": "true"})
-
-    deleted = delete_old_backups(now.date())
-    return {"file": path, "size_bytes": len(data), "deleted": deleted}
+    with open_sftp() as sftp:
+        upload_backup(sftp, name, data)
+        deleted = delete_old_backups(sftp)
+    return {"file": name, "size_bytes": len(data), "deleted": deleted}
 
 
 def last_scheduled_time(now: datetime) -> datetime:
@@ -93,11 +144,11 @@ def record_status(ok: bool, message: str) -> None:
 
 def backup_if_needed() -> None:
     try:
-        latest = latest_backup_time(list_backups())
+        latest = latest_backup_time(list_remote_backups())
         if latest is not None and latest >= last_scheduled_time(datetime.now()):
             return
         result = run_backup()
         record_status(True, f"{result['file']} yüklendi")
     except Exception as exc:
-        logger.exception("Otomatik yedekleme başarısız oldu")
+        logger.warning("Otomatik yedekleme başarısız oldu: %s", exc)
         record_status(False, str(exc))

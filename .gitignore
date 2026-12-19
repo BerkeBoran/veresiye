@@ -6,6 +6,8 @@ __pycache__/
 *.sqlite3
 
 .env
+backup_key
+backup_key.pub
 
 node_modules/
 dist/
