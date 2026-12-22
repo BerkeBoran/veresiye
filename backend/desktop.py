@@ -18,6 +18,7 @@ import webview
 
 from app.core.config import DATA_DIR
 from app.main import app
+from app.services.backup_service import local_backup
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -57,22 +58,40 @@ def start_server() -> uvicorn.Server:
     return server
 
 
+def ask_save_path(file_name: str, file_type: str) -> Path | None:
+    desktop = Path.home() / "Desktop"
+    result = webview.windows[0].create_file_dialog(
+        webview.FileDialog.SAVE,
+        directory=str(desktop if desktop.exists() else Path.home()),
+        save_filename=file_name,
+        file_types=(file_type,),
+    )
+    if not result:
+        return None
+    return Path(result if isinstance(result, str) else result[0])
+
+
 class Api:
 
-
     def save_file(self, file_name: str, data_base64: str) -> str | None:
-        desktop = Path.home() / "Desktop"
-        result = webview.windows[0].create_file_dialog(
-            webview.FileDialog.SAVE,
-            directory=str(desktop if desktop.exists() else Path.home()),
-            save_filename=file_name,
-            file_types=("Excel dosyası (*.xlsx)",),
-        )
-        if not result:
+        path = ask_save_path(file_name, "Excel dosyası (*.xlsx)")
+        if path is None:
             return None
-        path = Path(result if isinstance(result, str) else result[0])
         path.write_bytes(base64.b64decode(data_base64))
         logger.info("Excel kaydedildi: %s", path)
+        return str(path)
+
+    def save_backup(self) -> str | None:
+        file_name, data = local_backup()
+        path = ask_save_path(file_name, "Yedek dosyası (*.gz)")
+        if path is None:
+            return None
+        try:
+            path.write_bytes(data)
+        except OSError:
+            logger.exception("Yedek kaydedilemedi: %s", path)
+            raise RuntimeError("Seçilen yere yazılamadı, başka bir yer seçip tekrar deneyin.")
+        logger.info("Yedek kaydedildi: %s", path)
         return str(path)
 
 

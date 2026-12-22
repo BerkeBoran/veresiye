@@ -84,6 +84,11 @@ def make_snapshot() -> bytes:
         return snapshot_path.read_bytes()
 
 
+def local_backup() -> tuple[str, bytes]:
+    name = f"veresiye_{backup_file_name(datetime.now())}"
+    return name, gzip.compress(make_snapshot())
+
+
 def list_backups(sftp: paramiko.SFTPClient) -> list[dict]:
     files = [
         {

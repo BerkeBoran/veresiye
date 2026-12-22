@@ -1,11 +1,10 @@
-import gzip
-from datetime import datetime, date
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Response
 
 from app.core.config import settings
 from app.services.backup_service import list_remote_backups, last_scheduled_time, last_status, latest_backup_time, \
-    make_snapshot, record_status, run_backup
+    local_backup, record_status, run_backup
 
 router = APIRouter(prefix="/backups", tags=["backups"])
 
@@ -30,12 +29,11 @@ def get_backups():
 
 @router.get("/download")
 def download_backup():
-    data = gzip.compress(make_snapshot())
-    ad = f"veresiye_{date.today().isoformat()}.db.gz"
+    name, data = local_backup()
     return Response(
         content=data,
         media_type="application/gzip",
-        headers={"Content-Disposition": f'attachment; filename="{ad}"'},
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

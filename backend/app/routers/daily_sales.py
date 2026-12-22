@@ -46,7 +46,8 @@ def update_daily_sale(daily_sale_id: int, payload: DailySaleCreate, db: Session 
     values = {**payload.model_dump(exclude={"total"}), **daily_sale_totals(payload)}
     for field, value in values.items():
         setattr(daily_sale, field, value)
-
+    if not daily_sale.is_invoiced:
+        daily_sale.document_no = None
 
     db.commit()
     db.refresh(daily_sale)

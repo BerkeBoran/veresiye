@@ -8,7 +8,6 @@ class DailySaleBase(BaseModel):
     sale_date: date
     is_invoiced: bool = False
     customer_id: int | None = None
-    document_no: str | None = None
     buyer_name: str | None = None
     place_of_shipment: str | None = None
     number_plate: str | None = None
@@ -27,8 +26,6 @@ class DailySaleCreate(DailySaleBase):
         if self.is_invoiced:
             if self.customer_id is None:
                 raise ValueError("Faturalı satışta müşteri seçilmeli.")
-            if not (self.document_no and self.document_no.strip()):
-                raise ValueError("Faturalı satışta belge numarası girmelisiniz.")
             if self.total is None:
                 raise ValueError("Faturalı satışta toplam tutar girmelisiniz.")
         else:
@@ -41,6 +38,7 @@ class DailySaleRead(DailySaleBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    document_no: str | None
     subtotal: Decimal | None
     vat_amount: Decimal | None
     total: Decimal
